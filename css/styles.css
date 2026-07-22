@@ -230,6 +230,18 @@ h2 {
   gap: 12px;
 }
 
+.section-actions,
+.inline-actions,
+.ocr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.section-actions {
+  justify-content: flex-end;
+}
+
 .progress-track {
   height: 12px;
   overflow: hidden;
@@ -357,6 +369,70 @@ h2 {
   margin-top: 12px;
 }
 
+.privacy-note {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.ocr-panel,
+.ocr-review {
+  display: grid;
+  gap: 14px;
+}
+
+.ocr-actions > * {
+  flex: 1 1 180px;
+}
+
+.ocr-progress {
+  display: grid;
+  gap: 8px;
+}
+
+.ocr-progress p {
+  margin: 0;
+}
+
+.message {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  line-height: 1.45;
+}
+
+.error-message {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, var(--panel));
+}
+
+.warning-message {
+  color: #8a5a00;
+  border-color: color-mix(in srgb, #c08400 45%, var(--line));
+  background: color-mix(in srgb, #facc15 12%, var(--panel));
+}
+
+:root[data-theme="dark"] .warning-message {
+  color: #fde68a;
+}
+
+.ocr-preview {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+}
+
+small {
+  min-height: 1.1em;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
 .action-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -482,6 +558,16 @@ h2 {
   }
 
   .record-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .section-title {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .section-actions {
+    display: grid;
     grid-template-columns: 1fr;
   }
 }

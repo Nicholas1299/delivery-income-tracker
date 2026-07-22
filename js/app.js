@@ -92,6 +92,7 @@
       applyTheme(settings.theme);
       $("monthly-goal").value = settings.monthlyGoal;
       $("theme-toggle").checked = settings.theme === "dark";
+      $("save-screenshots-toggle").checked = settings.saveScreenshots === true;
       DITDashboard.updateDashboard(records, settings);
       renderList();
     }).catch(function (error) {
@@ -105,7 +106,7 @@
       view: function (record) {
         alert([
           record.date + " " + DITRecords.platformName(record.platform),
-          "Time: " + record.startTime + " - " + record.endTime,
+          record.startTime && record.endTime ? "Time: " + record.startTime + " - " + record.endTime : "Time: Duration only",
           "Total: " + DITDashboard.money(record.totalIncome),
           "Net: " + DITDashboard.money(record.netIncome),
           "Hours: " + DITDashboard.hours(record.durationHours),
@@ -114,6 +115,19 @@
           record.area ? "Area: " + record.area : "",
           record.notes ? "Notes: " + record.notes : ""
         ].filter(Boolean).join("\n"));
+      },
+      screenshot: function (record) {
+        if (!record.screenshotId) return;
+        DITStorage.getScreenshot(record.screenshotId).then(function (item) {
+          if (!item || !item.blob) {
+            toast("Screenshot was not found.", "error");
+            return;
+          }
+          var url = URL.createObjectURL(item.blob);
+          var viewer = window.open(url, "_blank", "noopener");
+          if (!viewer) toast("Allow popups to view the saved screenshot.", "error");
+          window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        }).catch(function (error) { toast(error.message, "error"); });
       },
       edit: fillForm,
       delete: function (record) {
@@ -213,6 +227,9 @@
     $("theme-toggle").addEventListener("change", function () {
       saveSettingsPatch({ theme: $("theme-toggle").checked ? "dark" : "light" });
     });
+    $("save-screenshots-toggle").addEventListener("change", function () {
+      saveSettingsPatch({ saveScreenshots: $("save-screenshots-toggle").checked });
+    });
     $("quick-theme-toggle").addEventListener("click", function () {
       var dark = document.documentElement.dataset.theme !== "dark";
       $("theme-toggle").checked = dark;
@@ -246,6 +263,12 @@
     refresh();
     registerServiceWorker();
   });
+
+  window.DITApp = {
+    refresh: refresh,
+    navigate: navigate,
+    toast: toast
+  };
 
   function registerServiceWorker() {
     if (!("serviceWorker" in navigator) || location.protocol === "file:") return;

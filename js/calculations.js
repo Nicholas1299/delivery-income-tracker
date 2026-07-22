@@ -34,7 +34,14 @@
     var bonus = Number(values.bonus || 0);
     var tips = Number(values.tips || 0);
     var expenses = Number(values.expenses || 0);
-    var durationHours = calculateDurationHours(values.startTime, values.endTime);
+    var durationHours;
+    if (values.startTime && values.endTime) {
+      durationHours = calculateDurationHours(values.startTime, values.endTime);
+    } else if (values.trustedDuration === true && Number(values.durationHours) > 0) {
+      durationHours = Math.round(Number(values.durationHours) * 100) / 100;
+    } else {
+      durationHours = calculateDurationHours(values.startTime, values.endTime);
+    }
     var totalIncome = roundMoney(grossIncome + bonus + tips);
     var netIncome = roundMoney(totalIncome - expenses);
     var hourlyRate = durationHours > 0 ? roundMoney(netIncome / durationHours) : 0;

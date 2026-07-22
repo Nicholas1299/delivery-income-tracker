@@ -24,17 +24,19 @@
     records.forEach(function (record) {
       var item = document.createElement("article");
       item.className = "record-card";
+      var timeLabel = record.startTime && record.endTime ? record.startTime + " - " + record.endTime : "Duration only";
       item.innerHTML = [
         '<div class="record-main">',
-        '<div><strong>' + record.date + " - " + platformName(record.platform) + '</strong><span>' + record.startTime + " - " + record.endTime + (record.area ? " - " + escapeHtml(record.area) : "") + '</span></div>',
+        '<div><strong>' + record.date + " - " + platformName(record.platform) + '</strong><span>' + timeLabel + (record.area ? " - " + escapeHtml(record.area) : "") + '</span></div>',
         '<strong>' + root.DITDashboard.money(record.netIncome) + '</strong>',
         '</div>',
         '<dl class="record-stats"><div><dt>Hours</dt><dd>' + root.DITDashboard.hours(record.durationHours) + '</dd></div><div><dt>Orders</dt><dd>' + record.orders + '</dd></div><div><dt>Hourly</dt><dd>' + root.DITDashboard.hourly(record.hourlyRate) + '</dd></div></dl>',
         record.notes ? '<p class="record-notes">' + escapeHtml(record.notes) + '</p>' : '',
-        '<div class="record-actions"><button type="button" data-action="view">View</button><button type="button" data-action="edit">Edit</button><button class="danger" type="button" data-action="delete">Delete</button></div>'
+        '<div class="record-actions"><button type="button" data-action="view">View</button><button type="button" data-action="edit">Edit</button>' + (record.screenshotId ? '<button type="button" data-action="screenshot">Screenshot</button>' : '') + '<button class="danger" type="button" data-action="delete">Delete</button></div>'
       ].join("");
       item.querySelector('[data-action="view"]').addEventListener("click", function () { handlers.view(record); });
       item.querySelector('[data-action="edit"]').addEventListener("click", function () { handlers.edit(record); });
+      if (record.screenshotId && handlers.screenshot) item.querySelector('[data-action="screenshot"]').addEventListener("click", function () { handlers.screenshot(record); });
       item.querySelector('[data-action="delete"]').addEventListener("click", function () { handlers.delete(record); });
       list.appendChild(item);
     });

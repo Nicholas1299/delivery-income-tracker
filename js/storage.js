@@ -2,8 +2,9 @@
   "use strict";
 
   var DB_NAME = "delivery-income-tracker-v1";
-  var DB_VERSION = 1;
+  var DB_VERSION = 2;
   var STORE_NAME = "records";
+  var SCREENSHOT_STORE = "screenshots";
   var SETTINGS_KEY = "delivery-income-tracker-settings-v1";
 
   function openDatabase() {
@@ -22,6 +23,9 @@
           store.createIndex("platform", "platform", { unique: false });
           store.createIndex("updatedAt", "updatedAt", { unique: false });
         }
+        if (!db.objectStoreNames.contains(SCREENSHOT_STORE)) {
+          db.createObjectStore(SCREENSHOT_STORE, { keyPath: "id" });
+        }
       };
       request.onsuccess = function () { resolve(request.result); };
     });
@@ -32,6 +36,30 @@
       return new Promise(function (resolve, reject) {
         var tx = db.transaction(STORE_NAME, storeMode);
         var store = tx.objectStore(STORE_NAME);
+        var result;
+        tx.oncomplete = function () {
+          db.close();
+          resolve(result);
+        };
+        tx.onerror = function () {
+          db.close();
+          reject(new Error("IndexedDB transaction failed: " + tx.error.message));
+        };
+        try {
+          result = callback(store);
+        } catch (error) {
+          db.close();
+          reject(error);
+        }
+      });
+    });
+  }
+
+  function namedTransaction(storeName, storeMode, callback) {
+    return openDatabase().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(storeName, storeMode);
+        var store = tx.objectStore(storeName);
         var result;
         tx.oncomplete = function () {
           db.close();
@@ -91,9 +119,16 @@
   }
 
   function deleteRecord(id) {
-    return transaction("readwrite", function (store) {
-      store.delete(id);
-      return id;
+    return getRecord(id).then(function (record) {
+      return transaction("readwrite", function (store) {
+        store.delete(id);
+        return id;
+      }).then(function () {
+        if (record && record.screenshotId) {
+          return deleteScreenshot(record.screenshotId).then(function () { return id; });
+        }
+        return id;
+      });
     });
   }
 
@@ -101,6 +136,11 @@
     return transaction("readwrite", function (store) {
       store.clear();
       return true;
+    }).then(function () {
+      return namedTransaction(SCREENSHOT_STORE, "readwrite", function (store) {
+        store.clear();
+        return true;
+      });
     });
   }
 
@@ -143,7 +183,7 @@
   }
 
   function getSettings() {
-    var defaults = { monthlyGoal: 0, theme: "light" };
+    var defaults = { monthlyGoal: 0, theme: "light", saveScreenshots: false };
     try {
       return Object.assign(defaults, JSON.parse(root.localStorage.getItem(SETTINGS_KEY) || "{}"));
     } catch (error) {
@@ -157,9 +197,51 @@
     return next;
   }
 
+  function addScreenshot(blob, metadata) {
+    var now = new Date().toISOString();
+    var item = {
+      id: metadata && metadata.id ? metadata.id : "shot-" + now + "-" + Math.random().toString(36).slice(2),
+      blob: blob,
+      type: metadata && metadata.type ? metadata.type : blob.type,
+      size: blob.size,
+      createdAt: now
+    };
+    return namedTransaction(SCREENSHOT_STORE, "readwrite", function (store) {
+      store.put(item);
+      return item;
+    });
+  }
+
+  function getScreenshot(id) {
+    return namedTransaction(SCREENSHOT_STORE, "readonly", function (store) {
+      return requestToPromise(store.get(id));
+    }).then(function (screenshotPromise) { return screenshotPromise; });
+  }
+
+  function deleteScreenshot(id) {
+    return namedTransaction(SCREENSHOT_STORE, "readwrite", function (store) {
+      store.delete(id);
+      return id;
+    });
+  }
+
+  function findLikelyDuplicate(candidate) {
+    return getAllRecords().then(function (records) {
+      return records.find(function (record) {
+        if (candidate.imageHash && record.imageHash && candidate.imageHash === record.imageHash) return true;
+        return record.platform === candidate.platform &&
+          record.date === candidate.date &&
+          Math.abs(Number(record.totalIncome || 0) - Number(candidate.totalIncome || 0)) < 0.01 &&
+          Number(record.orders || 0) === Number(candidate.orders || 0) &&
+          Math.abs(Number(record.durationHours || 0) - Number(candidate.durationHours || 0)) < 0.05;
+      }) || null;
+    });
+  }
+
   var api = {
     DB_NAME: DB_NAME,
     STORE_NAME: STORE_NAME,
+    SCREENSHOT_STORE: SCREENSHOT_STORE,
     openDatabase: openDatabase,
     getAllRecords: getAllRecords,
     getRecord: getRecord,
@@ -170,7 +252,11 @@
     importRecords: importRecords,
     recordFingerprint: recordFingerprint,
     getSettings: getSettings,
-    saveSettings: saveSettings
+    saveSettings: saveSettings,
+    addScreenshot: addScreenshot,
+    getScreenshot: getScreenshot,
+    deleteScreenshot: deleteScreenshot,
+    findLikelyDuplicate: findLikelyDuplicate
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

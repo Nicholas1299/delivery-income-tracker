@@ -37,6 +37,11 @@ function createIndexedDbMock() {
               req.succeed(Array.from(data.values()));
               return req;
             },
+            get: (id) => {
+              const req = new RequestMock();
+              req.succeed(data.get(id));
+              return req;
+            },
             add: (record) => data.set(record.id, record),
             put: (record) => data.set(record.id, record),
             delete: (id) => data.delete(id),
@@ -157,7 +162,7 @@ assert.deepStrictEqual(
   assert.strictEqual(stored.length, 1, "delete record works after confirmation path");
 
   storage.saveSettings({ monthlyGoal: 1200, theme: "dark" });
-  assert.deepStrictEqual(storage.getSettings(), { monthlyGoal: 1200, theme: "dark" }, "monthly target and dark mode save after refresh");
+  assert.deepStrictEqual(storage.getSettings(), { monthlyGoal: 1200, theme: "dark", saveScreenshots: false }, "monthly target and dark mode save after refresh");
 
   const json = exportModule.toJson([grab, foodpanda]);
   const parsed = JSON.parse(json);

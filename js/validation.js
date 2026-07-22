@@ -30,10 +30,17 @@
 
   function validateInput(values) {
     var errors = [];
+    var allowsDurationOnly = values && (values.source === "ocr" || values.trustedDuration === true);
+    var hasTrustedDuration = allowsDurationOnly && Number.isFinite(Number(values.durationHours)) && Number(values.durationHours) > 0;
     if (!isValidDate(values.date)) errors.push("Date is required and must be valid.");
     if (VALID_PLATFORMS.indexOf(values.platform) === -1) errors.push("Platform must be Grab or Foodpanda.");
-    if (!isValidTime(values.startTime)) errors.push("Start time is required and must be valid.");
-    if (!isValidTime(values.endTime)) errors.push("End time is required and must be valid.");
+    if (!hasTrustedDuration) {
+      if (!isValidTime(values.startTime)) errors.push("Start time is required and must be valid.");
+      if (!isValidTime(values.endTime)) errors.push("End time is required and must be valid.");
+    } else {
+      if (values.startTime && !isValidTime(values.startTime)) errors.push("Start time must be valid when provided.");
+      if (values.endTime && !isValidTime(values.endTime)) errors.push("End time must be valid when provided.");
+    }
     ["grossIncome", "bonus", "tips", "expenses"].forEach(function (field) {
       if (!Number.isFinite(Number(values[field])) || Number(values[field]) < 0) {
         errors.push(field + " cannot be negative.");
@@ -48,6 +55,8 @@
       } catch (error) {
         errors.push(error.message);
       }
+    } else if (allowsDurationOnly && !hasTrustedDuration) {
+      errors.push("Duration must be greater than zero.");
     }
     return { valid: errors.length === 0, errors: errors };
   }

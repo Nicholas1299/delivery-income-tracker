@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CACHE_NAME = "delivery-income-tracker-v1-static";
+  var CACHE_NAME = "delivery-income-tracker-v2-ocr-static";
   var APP_SHELL = [
     "./",
     "./index.html",
@@ -13,6 +13,10 @@
     "./js/dashboard.js",
     "./js/records.js",
     "./js/export.js",
+    "./js/image-processing.js",
+    "./js/screenshot-parser.js",
+    "./js/ocr.js",
+    "./js/ocr-review.js",
     "./js/app.js"
   ];
 
@@ -42,6 +46,20 @@
 
   self.addEventListener("fetch", function (event) {
     if (event.request.method !== "GET") return;
+    var url = new URL(event.request.url);
+    if (url.hostname === "cdn.jsdelivr.net" || url.hostname.indexOf("tesseract.projectnaptha.com") >= 0) {
+      event.respondWith(
+        caches.open(CACHE_NAME).then(function (cache) {
+          return cache.match(event.request).then(function (cached) {
+            return cached || fetch(event.request).then(function (response) {
+              if (response && response.ok) cache.put(event.request, response.clone());
+              return response;
+            });
+          });
+        })
+      );
+      return;
+    }
     event.respondWith(
       caches.match(event.request).then(function (cached) {
         return cached || fetch(event.request);

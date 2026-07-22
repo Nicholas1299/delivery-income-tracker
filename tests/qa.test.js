@@ -23,7 +23,11 @@ const allText = [
   "js/calculations.js",
   "js/dashboard.js",
   "js/export.js",
+  "js/image-processing.js",
+  "js/ocr.js",
+  "js/ocr-review.js",
   "js/records.js",
+  "js/screenshot-parser.js",
   "js/storage.js",
   "js/validation.js",
   "sw.js"
@@ -39,6 +43,10 @@ const allText = [
   "js/dashboard.js",
   "js/records.js",
   "js/export.js",
+  "js/image-processing.js",
+  "js/screenshot-parser.js",
+  "js/ocr.js",
+  "js/ocr-review.js",
   "js/app.js"
 ].forEach((file) => assert.ok(exists(file), `${file} exists`));
 
@@ -52,10 +60,18 @@ assert.ok(index.includes('href="./manifest.json"'), "manifest path is relative t
   "./js/dashboard.js",
   "./js/records.js",
   "./js/export.js",
+  "./js/image-processing.js",
+  "./js/screenshot-parser.js",
+  "./js/ocr.js",
+  "./js/ocr-review.js",
   "./js/app.js"
 ].forEach((src) => assert.ok(index.includes(`src="${src}"`), `${src} is loaded`));
+assert.ok(index.includes("tesseract.js@5"), "Tesseract.js browser OCR script is loaded");
+assert.ok(index.includes("Scan Screenshot"), "OCR scan button is present");
+assert.ok(index.includes("OCR processing happens locally on this device"), "OCR privacy message is present");
+assert.ok(index.includes("save-screenshots-toggle"), "screenshot storage setting is present");
 assert.ok(app.includes('navigator.serviceWorker.register("./sw.js")'), "service worker registration exists");
-assert.ok(sw.includes("./css/styles.css") && sw.includes("./js/app.js"), "service worker caches app shell");
+assert.ok(sw.includes("./css/styles.css") && sw.includes("./js/app.js") && sw.includes("./js/ocr.js"), "service worker caches app shell");
 
 assert.ok(css.includes("overflow-x: hidden"), "horizontal overflow is disabled");
 assert.ok(css.includes("min-height: 44px"), "touch targets have 44px minimum height");
