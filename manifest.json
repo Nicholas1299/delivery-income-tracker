@@ -1,0 +1,10 @@
+{
+  "name": "Delivery Income Tracker V1",
+  "short_name": "Income Tracker",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7faf9",
+  "theme_color": "#0f766e",
+  "icons": []
+}
