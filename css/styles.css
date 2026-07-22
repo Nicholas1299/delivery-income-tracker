@@ -426,6 +426,70 @@ h2 {
   background: color-mix(in srgb, var(--panel) 80%, var(--bg));
 }
 
+.thumbnail-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+}
+
+.thumbnail-card {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.thumbnail-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.workday-review {
+  display: grid;
+  gap: 14px;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.orders-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+}
+
+.orders-table th,
+.orders-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.orders-table th {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.orders-table input,
+.orders-table select {
+  min-width: 96px;
+}
+
+.orders-table input[data-field="merchant"],
+.orders-table input[data-field="dropoffAddress"] {
+  min-width: 180px;
+}
+
 small {
   min-height: 1.1em;
   color: var(--muted);

@@ -2,9 +2,12 @@
   "use strict";
 
   var DB_NAME = "delivery-income-tracker-v1";
-  var DB_VERSION = 2;
+  var DB_VERSION = 3;
   var STORE_NAME = "records";
   var SCREENSHOT_STORE = "screenshots";
+  var DAILY_SESSION_STORE = "dailySessions";
+  var DELIVERY_ORDER_STORE = "deliveryOrders";
+  var SOURCE_IMAGE_STORE = "sourceImages";
   var SETTINGS_KEY = "delivery-income-tracker-settings-v1";
 
   function openDatabase() {
@@ -25,6 +28,22 @@
         }
         if (!db.objectStoreNames.contains(SCREENSHOT_STORE)) {
           db.createObjectStore(SCREENSHOT_STORE, { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains(DAILY_SESSION_STORE)) {
+          var sessions = db.createObjectStore(DAILY_SESSION_STORE, { keyPath: "id" });
+          sessions.createIndex("date", "date", { unique: false });
+          sessions.createIndex("platform", "platform", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(DELIVERY_ORDER_STORE)) {
+          var orders = db.createObjectStore(DELIVERY_ORDER_STORE, { keyPath: "id" });
+          orders.createIndex("sessionId", "sessionId", { unique: false });
+          orders.createIndex("date", "date", { unique: false });
+          orders.createIndex("fingerprint", "fingerprint", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(SOURCE_IMAGE_STORE)) {
+          var images = db.createObjectStore(SOURCE_IMAGE_STORE, { keyPath: "id" });
+          images.createIndex("sessionId", "sessionId", { unique: false });
+          images.createIndex("imageHash", "imageHash", { unique: false });
         }
       };
       request.onsuccess = function () { resolve(request.result); };
@@ -141,6 +160,21 @@
         store.clear();
         return true;
       });
+    }).then(function () {
+      return namedTransaction(DAILY_SESSION_STORE, "readwrite", function (store) {
+        store.clear();
+        return true;
+      });
+    }).then(function () {
+      return namedTransaction(DELIVERY_ORDER_STORE, "readwrite", function (store) {
+        store.clear();
+        return true;
+      });
+    }).then(function () {
+      return namedTransaction(SOURCE_IMAGE_STORE, "readwrite", function (store) {
+        store.clear();
+        return true;
+      });
     });
   }
 
@@ -238,10 +272,130 @@
     });
   }
 
+  function getAllFromStore(storeName) {
+    return namedTransaction(storeName, "readonly", function (store) {
+      return requestToPromise(store.getAll());
+    }).then(function (itemsPromise) { return itemsPromise; });
+  }
+
+  function addDailySession(session) {
+    return namedTransaction(DAILY_SESSION_STORE, "readwrite", function (store) {
+      store.add(session);
+      return session;
+    });
+  }
+
+  function updateDailySession(session) {
+    return namedTransaction(DAILY_SESSION_STORE, "readwrite", function (store) {
+      store.put(session);
+      return session;
+    });
+  }
+
+  function getAllDailySessions() {
+    return getAllFromStore(DAILY_SESSION_STORE).then(function (sessions) {
+      return sessions.sort(function (a, b) {
+        return (b.date + b.updatedAt).localeCompare(a.date + a.updatedAt);
+      });
+    });
+  }
+
+  function addDeliveryOrders(orders) {
+    return namedTransaction(DELIVERY_ORDER_STORE, "readwrite", function (store) {
+      orders.forEach(function (order) { store.add(order); });
+      return orders;
+    });
+  }
+
+  function getAllDeliveryOrders() {
+    return getAllFromStore(DELIVERY_ORDER_STORE);
+  }
+
+  function getOrdersBySession(sessionId) {
+    return getAllDeliveryOrders().then(function (orders) {
+      return orders.filter(function (order) { return order.sessionId === sessionId; }).sort(function (a, b) {
+        return String(a.time || "").localeCompare(String(b.time || ""));
+      });
+    });
+  }
+
+  function addSourceImages(images) {
+    if (!images || images.length === 0) return Promise.resolve([]);
+    return namedTransaction(SOURCE_IMAGE_STORE, "readwrite", function (store) {
+      images.forEach(function (image) { store.put(image); });
+      return images;
+    });
+  }
+
+  function getAllSourceImages() {
+    return getAllFromStore(SOURCE_IMAGE_STORE);
+  }
+
+  function orderFingerprint(order) {
+    return [
+      order.date,
+      order.time,
+      String(order.merchant || "").trim().toLowerCase(),
+      Number(order.amount || 0).toFixed(2),
+      String(order.orderId || "").trim().toLowerCase(),
+      String(order.imageHash || "").trim()
+    ].join("|");
+  }
+
+  function findDuplicateOrder(candidate) {
+    return getAllDeliveryOrders().then(function (orders) {
+      var fingerprint = orderFingerprint(candidate);
+      return orders.find(function (order) {
+        if (candidate.imageHash && order.imageHash && candidate.imageHash === order.imageHash) return true;
+        if (candidate.orderId && order.orderId && candidate.orderId === order.orderId) return true;
+        return orderFingerprint(order) === fingerprint;
+      }) || null;
+    });
+  }
+
+  function saveWorkdaySession(session, orders, sourceImages) {
+    return addDailySession(session).then(function () {
+      return addDeliveryOrders(orders);
+    }).then(function () {
+      return addSourceImages(sourceImages);
+    }).then(function () {
+      return { session: session, orders: orders, sourceImages: sourceImages || [] };
+    });
+  }
+
+  function deleteDailySession(sessionId) {
+    return getAllDeliveryOrders().then(function (orders) {
+      return namedTransaction(DELIVERY_ORDER_STORE, "readwrite", function (store) {
+        orders.filter(function (order) { return order.sessionId === sessionId; }).forEach(function (order) {
+          store.delete(order.id);
+        });
+        return true;
+      });
+    }).then(function () {
+      return getAllSourceImages().then(function (images) {
+        return namedTransaction(SOURCE_IMAGE_STORE, "readwrite", function (store) {
+          images.filter(function (image) { return image.sessionId === sessionId; }).forEach(function (image) {
+            store.delete(image.id);
+          });
+          return true;
+        });
+      });
+    }).then(function () {
+      return namedTransaction(DAILY_SESSION_STORE, "readwrite", function (store) {
+        store.delete(sessionId);
+        return sessionId;
+      });
+    });
+  }
+
   var api = {
     DB_NAME: DB_NAME,
+    DB_VERSION: DB_VERSION,
     STORE_NAME: STORE_NAME,
     SCREENSHOT_STORE: SCREENSHOT_STORE,
+    DAILY_SESSION_STORE: DAILY_SESSION_STORE,
+    DELIVERY_ORDER_STORE: DELIVERY_ORDER_STORE,
+    SOURCE_IMAGE_STORE: SOURCE_IMAGE_STORE,
     openDatabase: openDatabase,
     getAllRecords: getAllRecords,
     getRecord: getRecord,
@@ -256,7 +410,19 @@
     addScreenshot: addScreenshot,
     getScreenshot: getScreenshot,
     deleteScreenshot: deleteScreenshot,
-    findLikelyDuplicate: findLikelyDuplicate
+    findLikelyDuplicate: findLikelyDuplicate,
+    addDailySession: addDailySession,
+    updateDailySession: updateDailySession,
+    getAllDailySessions: getAllDailySessions,
+    addDeliveryOrders: addDeliveryOrders,
+    getAllDeliveryOrders: getAllDeliveryOrders,
+    getOrdersBySession: getOrdersBySession,
+    addSourceImages: addSourceImages,
+    getAllSourceImages: getAllSourceImages,
+    orderFingerprint: orderFingerprint,
+    findDuplicateOrder: findDuplicateOrder,
+    saveWorkdaySession: saveWorkdaySession,
+    deleteDailySession: deleteDailySession
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

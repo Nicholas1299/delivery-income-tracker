@@ -84,6 +84,40 @@
     return canvas;
   }
 
+  function cropLikelyContent(canvas) {
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    var image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    var data = image.data;
+    var minX = canvas.width;
+    var minY = canvas.height;
+    var maxX = 0;
+    var maxY = 0;
+    for (var y = 0; y < canvas.height; y += 4) {
+      for (var x = 0; x < canvas.width; x += 4) {
+        var i = (y * canvas.width + x) * 4;
+        var avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+        if (avg < 248) {
+          minX = Math.min(minX, x);
+          minY = Math.min(minY, y);
+          maxX = Math.max(maxX, x);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    if (maxX <= minX || maxY <= minY) return canvas;
+    var pad = 16;
+    minX = Math.max(0, minX - pad);
+    minY = Math.max(0, minY - pad);
+    maxX = Math.min(canvas.width, maxX + pad);
+    maxY = Math.min(canvas.height, maxY + pad);
+    if ((maxX - minX) < canvas.width * 0.55 || (maxY - minY) < canvas.height * 0.55) return canvas;
+    var cropped = document.createElement("canvas");
+    cropped.width = maxX - minX;
+    cropped.height = maxY - minY;
+    cropped.getContext("2d").drawImage(canvas, minX, minY, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height);
+    return cropped;
+  }
+
   function hashBlob(blob) {
     if (!root.crypto || !root.crypto.subtle) {
       return Promise.resolve("size-" + blob.size + "-type-" + blob.type);
@@ -103,7 +137,7 @@
     return fileToDataUrl(file).then(function (originalDataUrl) {
       return loadDrawable(file, originalDataUrl).then(function (img) {
         var originalCanvas = drawResized(img);
-        var processedCanvas = improveForOcr(drawResized(img));
+        var processedCanvas = improveForOcr(cropLikelyContent(drawResized(img)));
         return Promise.all([
           canvasToBlob(originalCanvas, "image/jpeg", 0.78),
           canvasToBlob(processedCanvas, "image/jpeg", 0.88)
@@ -133,6 +167,7 @@
     validateImageFile: validateImageFile,
     preprocessImage: preprocessImage,
     compressImage: compressImage,
+    cropLikelyContent: cropLikelyContent,
     hashBlob: hashBlob
   };
 

@@ -2,6 +2,8 @@
   "use strict";
 
   var records = [];
+  var dailySessions = [];
+  var deliveryOrders = [];
   var submitting = false;
 
   function $(id) {
@@ -86,14 +88,20 @@
   }
 
   function refresh() {
-    return DITStorage.getAllRecords().then(function (loaded) {
-      records = loaded;
+    return Promise.all([
+      DITStorage.getAllRecords(),
+      DITStorage.getAllDailySessions ? DITStorage.getAllDailySessions() : Promise.resolve([]),
+      DITStorage.getAllDeliveryOrders ? DITStorage.getAllDeliveryOrders() : Promise.resolve([])
+    ]).then(function (loaded) {
+      records = loaded[0];
+      dailySessions = loaded[1];
+      deliveryOrders = loaded[2];
       var settings = DITStorage.getSettings();
       applyTheme(settings.theme);
       $("monthly-goal").value = settings.monthlyGoal;
       $("theme-toggle").checked = settings.theme === "dark";
       $("save-screenshots-toggle").checked = settings.saveScreenshots === true;
-      DITDashboard.updateDashboard(records, settings);
+      DITDashboard.updateDashboard(records, settings, dailySessions, deliveryOrders);
       renderList();
     }).catch(function (error) {
       toast(error.message, "error");
@@ -138,6 +146,36 @@
         }).catch(function (error) { toast(error.message, "error"); });
       }
     });
+    renderSessionCards();
+  }
+
+  function renderSessionCards() {
+    var date = $("filter-date").value;
+    var platform = $("filter-platform").value;
+    if (platform && platform !== "grab") return;
+    var list = $("records-list");
+    var sessions = dailySessions.filter(function (session) {
+      return !date || session.date === date;
+    });
+    if (sessions.length && list.querySelector(".empty-state")) list.innerHTML = "";
+    sessions.forEach(function (session) {
+      var item = document.createElement("article");
+      item.className = "record-card";
+      item.innerHTML = [
+        '<div class="record-main"><div><strong>' + session.date + ' - Grab workday</strong><span>' + (session.startTime || "--:--") + " - " + (session.endTime || "--:--") + '</span></div><strong>' + DITDashboard.money(session.totalIncome) + '</strong></div>',
+        '<dl class="record-stats"><div><dt>Hours</dt><dd>' + DITDashboard.hours(session.durationHours) + '</dd></div><div><dt>Orders</dt><dd>' + session.totalOrders + '</dd></div><div><dt>Per order</dt><dd>' + DITDashboard.money(session.averagePerOrder) + '</dd></div></dl>',
+        '<div class="record-actions"><button type="button" data-action="details">Details</button><button class="danger" type="button" data-action="delete-session">Delete</button></div>'
+      ].join("");
+      item.querySelector('[data-action="details"]').addEventListener("click", function () { showWorkdayDetails(session.id); });
+      item.querySelector('[data-action="delete-session"]').addEventListener("click", function () {
+        if (!confirm("Delete this workday and its linked orders? This cannot be undone.")) return;
+        DITStorage.deleteDailySession(session.id).then(function () {
+          toast("Workday deleted.");
+          refresh();
+        }).catch(function (error) { toast(error.message, "error"); });
+      });
+      list.appendChild(item);
+    });
   }
 
   function saveRecord(event) {
@@ -179,8 +217,30 @@
   function saveSettingsPatch(patch) {
     var settings = DITStorage.saveSettings(patch);
     applyTheme(settings.theme);
-    DITDashboard.updateDashboard(records, settings);
+    DITDashboard.updateDashboard(records, settings, dailySessions, deliveryOrders);
     toast("Settings saved.");
+  }
+
+  function showWorkdayDetails(sessionId) {
+    var session = dailySessions.find(function (item) { return item.id === sessionId; });
+    if (!session) return;
+    var orders = deliveryOrders.filter(function (order) { return order.sessionId === sessionId; });
+    var details = $("workday-details");
+    var metrics = DITSessionManager.calculateMetrics(session, orders);
+    details.innerHTML = [
+      '<article class="record-card"><div class="record-main"><div><strong>' + session.date + ' - Grab workday</strong><span>' + (session.startTime || "--:--") + " - " + (session.endTime || "--:--") + '</span></div><strong>' + DITDashboard.money(session.totalIncome) + '</strong></div>',
+      '<dl class="record-stats"><div><dt>Orders</dt><dd>' + session.totalOrders + '</dd></div><div><dt>Hours</dt><dd>' + DITDashboard.hours(session.durationHours) + '</dd></div><div><dt>Hourly</dt><dd>' + DITDashboard.hourly(metrics.earningsPerHour) + '</dd></div></dl>',
+      '<dl class="record-stats"><div><dt>Per order</dt><dd>' + DITDashboard.money(metrics.averagePerOrder) + '</dd></div><div><dt>Distance</dt><dd>' + Number(metrics.totalDistanceKm || 0).toFixed(2) + ' km</dd></div><div><dt>Per km</dt><dd>' + DITDashboard.money(metrics.earningsPerKm) + '</dd></div></dl></article>',
+      '<article class="record-card"><strong>Timeline</strong>' + orders.map(function (order) { return '<p class="record-notes">' + (order.time || "--:--") + " - " + escapeHtml(order.merchant || "Unknown merchant") + " - " + DITDashboard.money(order.amount) + " - " + escapeHtml(order.dropoffAddress || "No dropoff") + '</p>'; }).join("") + '</article>',
+      '<article class="record-card"><strong>Merchants and areas</strong><p class="record-notes">Top merchant: ' + escapeHtml(metrics.topMerchant || "None") + '</p><p class="record-notes">Top area: ' + escapeHtml(metrics.topArea || "None") + '</p><p class="record-notes">Highest-value order: ' + DITDashboard.money((metrics.highestValueOrder && metrics.highestValueOrder.amount) || 0) + '</p><p class="record-notes">Cancelled orders: ' + metrics.cancelledOrders + '</p><p class="record-notes">Peak earning time: ' + escapeHtml(metrics.peakEarningTime || "None") + '</p></article>'
+    ].join("");
+    navigate("workday-view");
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (char) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[char];
+    });
   }
 
   function importJson(file) {
@@ -255,6 +315,7 @@
         refresh();
       }).catch(function (error) { toast(error.message, "error"); });
     });
+    $("workday-back-button").addEventListener("click", function () { navigate("records-view"); });
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -267,7 +328,8 @@
   window.DITApp = {
     refresh: refresh,
     navigate: navigate,
-    toast: toast
+    toast: toast,
+    showWorkdayDetails: showWorkdayDetails
   };
 
   function registerServiceWorker() {

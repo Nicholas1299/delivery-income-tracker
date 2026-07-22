@@ -28,6 +28,12 @@ const allText = [
   "js/ocr-review.js",
   "js/records.js",
   "js/screenshot-parser.js",
+  "js/grab-parser.js",
+  "js/order-parser.js",
+  "js/image-classifier.js",
+  "js/session-manager.js",
+  "js/grab-import.js",
+  "js/import-review.js",
   "js/storage.js",
   "js/validation.js",
   "sw.js"
@@ -45,6 +51,12 @@ const allText = [
   "js/export.js",
   "js/image-processing.js",
   "js/screenshot-parser.js",
+  "js/grab-parser.js",
+  "js/order-parser.js",
+  "js/image-classifier.js",
+  "js/session-manager.js",
+  "js/grab-import.js",
+  "js/import-review.js",
   "js/ocr.js",
   "js/ocr-review.js",
   "js/app.js"
@@ -62,16 +74,24 @@ assert.ok(index.includes('href="./manifest.json"'), "manifest path is relative t
   "./js/export.js",
   "./js/image-processing.js",
   "./js/screenshot-parser.js",
+  "./js/grab-parser.js",
+  "./js/order-parser.js",
+  "./js/image-classifier.js",
+  "./js/session-manager.js",
+  "./js/grab-import.js",
   "./js/ocr.js",
   "./js/ocr-review.js",
+  "./js/import-review.js",
   "./js/app.js"
 ].forEach((src) => assert.ok(index.includes(`src="${src}"`), `${src} is loaded`));
 assert.ok(index.includes("tesseract.js@5"), "Tesseract.js browser OCR script is loaded");
 assert.ok(index.includes("Scan Screenshot"), "OCR scan button is present");
+assert.ok(index.includes("Import Grab Screenshots"), "multi-image Grab import button is present");
+assert.ok(index.includes("multiple"), "multi-image input is present");
 assert.ok(index.includes("OCR processing happens locally on this device"), "OCR privacy message is present");
 assert.ok(index.includes("save-screenshots-toggle"), "screenshot storage setting is present");
 assert.ok(app.includes('navigator.serviceWorker.register("./sw.js")'), "service worker registration exists");
-assert.ok(sw.includes("./css/styles.css") && sw.includes("./js/app.js") && sw.includes("./js/ocr.js"), "service worker caches app shell");
+assert.ok(sw.includes("./css/styles.css") && sw.includes("./js/app.js") && sw.includes("./js/ocr.js") && sw.includes("./js/grab-import.js"), "service worker caches app shell");
 
 assert.ok(css.includes("overflow-x: hidden"), "horizontal overflow is disabled");
 assert.ok(css.includes("min-height: 44px"), "touch targets have 44px minimum height");

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CACHE_NAME = "delivery-income-tracker-v2-ocr-static";
+  var CACHE_NAME = "delivery-income-tracker-v3-grab-import-static";
   var APP_SHELL = [
     "./",
     "./index.html",
@@ -15,8 +15,14 @@
     "./js/export.js",
     "./js/image-processing.js",
     "./js/screenshot-parser.js",
+    "./js/grab-parser.js",
+    "./js/order-parser.js",
+    "./js/image-classifier.js",
+    "./js/session-manager.js",
+    "./js/grab-import.js",
     "./js/ocr.js",
     "./js/ocr-review.js",
+    "./js/import-review.js",
     "./js/app.js"
   ];
 
