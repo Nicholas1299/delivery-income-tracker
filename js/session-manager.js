@@ -18,7 +18,7 @@
     var warnings = [];
     items.forEach(function (item) {
       var type = item.classification;
-      if (type === "daily-summary" || type === "grab-history-summary") summaries.push(root.DITGrabParser.parseDailySummary(item.normalizedOcrText || item.rawOcrText));
+      if (type === "daily-summary" || type === "grab-history-summary") summaries.push(parseGrabHistorySummaryItem(item));
       else if (type === "order-detail") orders.push(Object.assign(root.DITOrderParser.parseOrderDetail(item.rawOcrText), { imageHash: item.imageHash || "" }));
       else if (type === "order-history") {
         root.DITOrderParser.parseOrderHistory(item.rawOcrText).orders.forEach(function (order) {
@@ -80,8 +80,8 @@
         confidenceScore: summary ? summary.confidenceScore || 0 : 0,
         detectedType: summary ? "grab-history-summary" : "unknown",
         extractedCandidates: summary ? {
-          amounts: root.DITGrabParser.extractAmountCandidates(summary.normalizedOcrText || summary.rawOcrText),
-          orderRows: root.DITGrabParser.parseHistoryOrderRows(summary.normalizedOcrText || summary.rawOcrText),
+          amounts: summary.extractedCandidates ? summary.extractedCandidates.amounts : root.DITGrabParser.extractAmountCandidates(summary.normalizedOcrText || summary.rawOcrText),
+          orderRows: summary.extractedCandidates ? summary.extractedCandidates.orderRows : root.DITGrabParser.parseHistoryOrderRows(summary.normalizedOcrText || summary.rawOcrText),
           selectedIncome: summary.totalIncome || "",
           selectedDate: summary.date || "",
           selectedOrders: summary.totalOrders || ""
@@ -97,6 +97,41 @@
   function firstDetectedDate(orders) {
     var found = orders.find(function (order) { return order.date; });
     return found ? found.date : "";
+  }
+
+  function parseGrabHistorySummaryItem(item) {
+    var crops = item.cropTexts || [];
+    function regionText(names) {
+      return crops.filter(function (crop) {
+        return names.indexOf(crop.region) >= 0;
+      }).map(function (crop) {
+        return crop.normalizedText || crop.text || "";
+      }).join("\n");
+    }
+    var dateText = regionText(["header-date", "selected-date-strip", "original-colour", "full"]);
+    var incomeText = regionText(["income-rectangle", "daily-summary", "high-contrast", "upscaled-text"]);
+    var jobsText = regionText(["completed-jobs-rectangle", "daily-summary", "upscaled-text", "orders-list"]);
+    var ordersText = regionText(["orders-list"]);
+    var combined = [dateText, incomeText, jobsText, item.normalizedOcrText || item.rawOcrText || ""].join("\n");
+    var summary = root.DITGrabParser.parseDailySummary(combined);
+    var income = root.DITGrabParser.parseSummaryIncome(incomeText) || summary.totalIncome;
+    var date = root.DITGrabParser.parseGrabDate(dateText) || summary.date;
+    var jobs = root.DITGrabParser.parseCompletedJobs(jobsText) || summary.totalOrders;
+    summary.date = date;
+    summary.totalIncome = income || 0;
+    summary.totalOrders = jobs || 0;
+    summary.completedJobs = jobs || 0;
+    summary.normalizedOcrText = combined;
+    summary.matchedLabels = root.DITGrabParser.matchedSummaryLabels ? root.DITGrabParser.matchedSummaryLabels(combined, summary) : summary.matchedLabels;
+    summary.confidenceScore = Math.round((summary.matchedLabels || []).length / 3 * 100);
+    summary.extractedCandidates = {
+      amounts: root.DITGrabParser.extractAmountCandidates(incomeText || combined),
+      orderRows: root.DITGrabParser.parseHistoryOrderRows(ordersText || combined),
+      selectedIncome: summary.totalIncome || "",
+      selectedDate: summary.date || "",
+      selectedOrders: summary.totalOrders || ""
+    };
+    return summary;
   }
 
   function round(value) {

@@ -154,14 +154,11 @@
   function parseDailySummary(text) {
     var normalized = normalizeOcrText(text);
     var allLines = lines(normalized);
-    var matchedLabels = [];
-    var amount = firstAmountAfter(allLines, [/net earnings/, /total earnings/, /\u60a8\u7684\u51c0\u6536\u5165/, /\u51c0\u6536\u5165\u603b\u989d/, /\u51c0\u6536\u5165/]);
-    if (amount > 0) matchedLabels.push("net income");
+    var amount = parseSummaryIncome(normalized);
     var date = parseGrabDate(normalized);
-    if (date) matchedLabels.push("date");
     var timeRange = parseTimeRange(normalized);
     var completed = parseCompletedJobs(normalized);
-    if (completed > 0) matchedLabels.push("completed jobs");
+    var matchedLabels = matchedSummaryLabels(normalized, { totalIncome: amount, date: date, totalOrders: completed });
     var warnings = [];
     if (!amount) warnings.push("Income amount was not detected. Please review the OCR text or enter it manually.");
     return {
@@ -191,6 +188,25 @@
       }
     });
     return candidates;
+  }
+
+  function parseSummaryIncome(text) {
+    var allLines = lines(text);
+    var labeled = firstAmountAfter(allLines, [/net earnings/, /total earnings/, /\u4f60\u7684\u51c0\u6536\u5165/, /\u60a8\u7684\u51c0\u6536\u5165/, /\u51c0\u6536\u5165\u603b\u989d/, /\u51c0\u6536\u5165/]);
+    if (labeled) return labeled;
+    var candidates = extractAmountCandidates(text).filter(function (candidate) {
+      return candidate.amount >= 1 && candidate.amount < 1000;
+    });
+    return candidates.length ? candidates[0].amount : 0;
+  }
+
+  function matchedSummaryLabels(text, summary) {
+    var raw = normalizeOcrText(text);
+    var matched = [];
+    if (/net earnings|total earnings|\u4f60\u7684\u51c0\u6536\u5165|\u60a8\u7684\u51c0\u6536\u5165|\u51c0\u6536\u5165\u603b\u989d|\u51c0\u6536\u5165/i.test(raw) || Number(summary.totalIncome || 0) > 0) matched.push("net income");
+    if (parseGrabDate(raw) || summary.date) matched.push("date");
+    if (parseCompletedJobs(raw) || Number(summary.totalOrders || 0) > 0) matched.push("completed jobs");
+    return matched;
   }
 
   function parseHistoryOrderRows(text) {
@@ -245,6 +261,8 @@
     parseDistanceKm: parseDistanceKm,
     parseCompletedJobs: parseCompletedJobs,
     parseDailySummary: parseDailySummary,
+    parseSummaryIncome: parseSummaryIncome,
+    matchedSummaryLabels: matchedSummaryLabels,
     extractAmountCandidates: extractAmountCandidates,
     parseHistoryOrderRows: parseHistoryOrderRows,
     normalizeMerchant: normalizeMerchant,

@@ -17,14 +17,20 @@ assert.strictEqual(grab.parseGrabAmount("S$86.30"), 86.30, "compact S$ amount pa
 assert.strictEqual(grab.parseGrabAmount("S\uFF04 86.30"), 86.30, "full-width dollar amount parsing");
 assert.strictEqual(grab.parseGrabAmount("S5 86.30"), 86.30, "S5 OCR amount parsing");
 assert.strictEqual(grab.parseGrabAmount("86,30"), 86.30, "comma decimal amount parsing");
+assert.strictEqual(grab.parseSummaryIncome("S$ 86.30"), 86.30, "summary rectangle amount without label");
+assert.strictEqual(grab.parseSummaryIncome("\u4f60\u7684\u51c0\u6536\u5165\nSS 86.30"), 86.30, "OCR variant net income amount");
 assert.strictEqual(grab.parseCompletedJobs("18 completed jobs"), 18, "18 completed jobs");
 assert.strictEqual(grab.parseCompletedJobs(cnCompletedWork + " 18"), 18, "Chinese completed jobs");
 assert.strictEqual(grab.parseCompletedJobs("\u5b8c\u621018\u4efd\u5de5\u4f5c"), 18, "compact Chinese completed jobs");
 assert.strictEqual(grab.parseCompletedJobs("\u5b8c\u6210 18 \u5355"), 18, "Chinese completed orders");
+assert.strictEqual(grab.parseCompletedJobs("\u5b8c\u6210 18\u5de5\u4f5c"), 18, "Chinese completed work without measure word");
+assert.strictEqual(grab.parseCompletedJobs("18 jobs"), 18, "English jobs parsing");
 assert.strictEqual(grab.parseGrabDate("20 Jul 2026"), "2026-07-20", "English date parsing");
 assert.strictEqual(grab.parseGrabDate(cnJulyDate), "2026-07-20", "Chinese date parsing");
 assert.strictEqual(grab.parseGrabDate("2026\u5e747\u670820\u65e5"), "2026-07-20", "Chinese year month day date parsing");
 assert.strictEqual(grab.parseGrabDate("\u4e03\u6708 20 2026"), "2026-07-20", "Chinese named month date parsing");
+assert.strictEqual(grab.parseGrabDate("2026 \u4e03\u6708\n20\u65e5"), "2026-07-20", "selected day with visible month and year");
+assert.strictEqual(grab.parseGrabDate("7\u670820\u65e5"), "2026-07-20", "numeric Chinese month day date parsing");
 assert.strictEqual(grab.parseGrabDate("20/07/2026"), "2026-07-20", "slash date parsing");
 assert.strictEqual(grab.parseGrabTime("17.03"), "17:03", "17.03 time parsing");
 assert.strictEqual(grab.parseGrabTime("18.41 " + cnPm), "18:41", "18.41 afternoon parsing");
@@ -60,6 +66,7 @@ const summary = grab.parseDailySummary([cnNetIncome, "S$ 86.30", cnCompletedWork
 assert.strictEqual(summary.totalIncome, 86.30, "Chinese summary income");
 assert.strictEqual(summary.completedJobs, 18, "summary completed jobs");
 assert.strictEqual(classifier.classifyText([cnNetIncome, "S$ 86.30", cnCompletedWork + " 18"].join("\n")), "grab-history-summary", "daily summary classification");
+assert.strictEqual(classifier.classifyText("\u5386\u53f2\nGrabPay\n\u5df2\u53d6\u6d88"), "grab-history-summary", "partial history signals classify as grab-history-summary");
 
 const fixture = [
   cnNetIncome,

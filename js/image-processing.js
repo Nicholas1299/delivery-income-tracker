@@ -96,6 +96,20 @@
     return canvas;
   }
 
+  function grayscale(canvas) {
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    var image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    var data = image.data;
+    for (var i = 0; i < data.length; i += 4) {
+      var gray = Math.round(data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+      data[i] = gray;
+      data[i + 1] = gray;
+      data[i + 2] = gray;
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
+
   function sharpen(canvas) {
     var ctx = canvas.getContext("2d", { willReadFrequently: true });
     var src = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -124,6 +138,17 @@
     }
     ctx.putImageData(out, 0, 0);
     return canvas;
+  }
+
+  function upscaleCanvas(canvas, scale) {
+    var next = document.createElement("canvas");
+    next.width = Math.round(canvas.width * scale);
+    next.height = Math.round(canvas.height * scale);
+    var ctx = next.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(canvas, 0, 0, next.width, next.height);
+    return next;
   }
 
   function cropLikelyContent(canvas) {
@@ -179,19 +204,31 @@
     return fileToDataUrl(file).then(function (originalDataUrl) {
       return loadDrawable(file, originalDataUrl).then(function (img) {
         var originalCanvas = drawResized(img);
-        var processedCanvas = sharpen(improveForOcr(cloneCanvas(originalCanvas)));
+        var grayscaleCanvas = grayscale(cloneCanvas(originalCanvas));
+        var contrastCanvas = improveForOcr(cloneCanvas(originalCanvas));
+        var processedCanvas = sharpen(cloneCanvas(contrastCanvas));
+        var upscaledCanvas = sharpen(improveForOcr(upscaleCanvas(cloneCanvas(originalCanvas), 2)));
         var headerCanvas = cropRegion(originalCanvas, 0, 0, 1, 0.25);
         var summaryCanvas = cropRegion(originalCanvas, 0, 0.15, 1, 0.3);
         var ordersCanvas = cropRegion(originalCanvas, 0, 0.35, 1, 0.65);
+        var dateStripCanvas = cropRegion(originalCanvas, 0.02, 0.08, 0.96, 0.17);
+        var incomeCanvas = cropRegion(originalCanvas, 0.04, 0.16, 0.92, 0.18);
+        var completedCanvas = cropRegion(originalCanvas, 0.04, 0.29, 0.92, 0.16);
         var headerProcessed = sharpen(improveForOcr(cloneCanvas(headerCanvas)));
         var summaryProcessed = sharpen(improveForOcr(cloneCanvas(summaryCanvas)));
         var ordersProcessed = sharpen(improveForOcr(cloneCanvas(ordersCanvas)));
+        var dateStripProcessed = sharpen(improveForOcr(cloneCanvas(dateStripCanvas)));
+        var incomeProcessed = sharpen(improveForOcr(cloneCanvas(incomeCanvas)));
+        var completedProcessed = sharpen(improveForOcr(cloneCanvas(completedCanvas)));
         return Promise.all([
           canvasToBlob(originalCanvas, "image/jpeg", 0.92),
           canvasToBlob(processedCanvas, "image/png", 1),
           canvasToBlob(headerProcessed, "image/png", 1),
           canvasToBlob(summaryProcessed, "image/png", 1),
-          canvasToBlob(ordersProcessed, "image/png", 1)
+          canvasToBlob(ordersProcessed, "image/png", 1),
+          canvasToBlob(dateStripProcessed, "image/png", 1),
+          canvasToBlob(incomeProcessed, "image/png", 1),
+          canvasToBlob(completedProcessed, "image/png", 1)
         ]).then(function (blobs) {
           return hashBlob(blobs[0]).then(function (hash) {
             return {
@@ -202,14 +239,20 @@
               regionDataUrls: [headerProcessed.toDataURL("image/png"), summaryProcessed.toDataURL("image/png"), ordersProcessed.toDataURL("image/png")],
               ocrSources: [
                 { name: "original-colour", dataUrl: originalCanvas.toDataURL("image/png"), psm: ["3"] },
+                { name: "grayscale", dataUrl: grayscaleCanvas.toDataURL("image/png"), psm: ["3"] },
+                { name: "high-contrast", dataUrl: contrastCanvas.toDataURL("image/png"), psm: ["3", "6"] },
+                { name: "upscaled-text", dataUrl: upscaledCanvas.toDataURL("image/png"), psm: ["6", "11"] },
                 { name: "full", dataUrl: processedCanvas.toDataURL("image/png"), psm: ["3"] },
                 { name: "header-date", dataUrl: headerProcessed.toDataURL("image/png"), psm: ["6", "11"] },
                 { name: "daily-summary", dataUrl: summaryProcessed.toDataURL("image/png"), psm: ["6", "11"] },
+                { name: "selected-date-strip", dataUrl: dateStripProcessed.toDataURL("image/png"), psm: ["6", "11"] },
+                { name: "income-rectangle", dataUrl: incomeProcessed.toDataURL("image/png"), psm: ["6", "11"] },
+                { name: "completed-jobs-rectangle", dataUrl: completedProcessed.toDataURL("image/png"), psm: ["6", "11"] },
                 { name: "orders-list", dataUrl: ordersProcessed.toDataURL("image/png"), psm: ["11", "6"] }
               ],
               originalBlob: blobs[0],
               processedBlob: blobs[1],
-              regionBlobs: [blobs[2], blobs[3], blobs[4]],
+              regionBlobs: [blobs[2], blobs[3], blobs[4], blobs[5], blobs[6], blobs[7]],
               imageHash: hash,
               warnings: []
             };
@@ -244,6 +287,8 @@
     cropLikelyContent: cropLikelyContent,
     cropRegion: cropRegion,
     cloneCanvas: cloneCanvas,
+    grayscale: grayscale,
+    upscaleCanvas: upscaleCanvas,
     sharpen: sharpen,
     hashBlob: hashBlob
   };
