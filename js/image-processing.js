@@ -73,6 +73,14 @@
     return canvas;
   }
 
+  function cloneCanvas(canvas) {
+    var next = document.createElement("canvas");
+    next.width = canvas.width;
+    next.height = canvas.height;
+    next.getContext("2d").drawImage(canvas, 0, 0);
+    return next;
+  }
+
   function improveForOcr(canvas) {
     var ctx = canvas.getContext("2d", { willReadFrequently: true });
     var image = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -171,26 +179,37 @@
     return fileToDataUrl(file).then(function (originalDataUrl) {
       return loadDrawable(file, originalDataUrl).then(function (img) {
         var originalCanvas = drawResized(img);
-        var processedCanvas = sharpen(improveForOcr(drawResized(img)));
-        var upperMiddleCanvas = sharpen(improveForOcr(cropRegion(drawResized(img), 0.06, 0.16, 0.88, 0.42)));
-        var jobsCanvas = sharpen(improveForOcr(cropRegion(drawResized(img), 0.05, 0.42, 0.9, 0.38)));
+        var processedCanvas = sharpen(improveForOcr(cloneCanvas(originalCanvas)));
+        var headerCanvas = cropRegion(originalCanvas, 0, 0, 1, 0.25);
+        var summaryCanvas = cropRegion(originalCanvas, 0, 0.15, 1, 0.3);
+        var ordersCanvas = cropRegion(originalCanvas, 0, 0.35, 1, 0.65);
+        var headerProcessed = sharpen(improveForOcr(cloneCanvas(headerCanvas)));
+        var summaryProcessed = sharpen(improveForOcr(cloneCanvas(summaryCanvas)));
+        var ordersProcessed = sharpen(improveForOcr(cloneCanvas(ordersCanvas)));
         return Promise.all([
           canvasToBlob(originalCanvas, "image/jpeg", 0.92),
           canvasToBlob(processedCanvas, "image/png", 1),
-          canvasToBlob(upperMiddleCanvas, "image/png", 1),
-          canvasToBlob(jobsCanvas, "image/png", 1)
+          canvasToBlob(headerProcessed, "image/png", 1),
+          canvasToBlob(summaryProcessed, "image/png", 1),
+          canvasToBlob(ordersProcessed, "image/png", 1)
         ]).then(function (blobs) {
           return hashBlob(blobs[0]).then(function (hash) {
             return {
               originalDataUrl: originalDataUrl,
+              width: originalCanvas.width,
+              height: originalCanvas.height,
               processedDataUrl: processedCanvas.toDataURL("image/png"),
-              regionDataUrls: [
-                upperMiddleCanvas.toDataURL("image/png"),
-                jobsCanvas.toDataURL("image/png")
+              regionDataUrls: [headerProcessed.toDataURL("image/png"), summaryProcessed.toDataURL("image/png"), ordersProcessed.toDataURL("image/png")],
+              ocrSources: [
+                { name: "original-colour", dataUrl: originalCanvas.toDataURL("image/png"), psm: ["3"] },
+                { name: "full", dataUrl: processedCanvas.toDataURL("image/png"), psm: ["3"] },
+                { name: "header-date", dataUrl: headerProcessed.toDataURL("image/png"), psm: ["6", "11"] },
+                { name: "daily-summary", dataUrl: summaryProcessed.toDataURL("image/png"), psm: ["6", "11"] },
+                { name: "orders-list", dataUrl: ordersProcessed.toDataURL("image/png"), psm: ["11", "6"] }
               ],
               originalBlob: blobs[0],
               processedBlob: blobs[1],
-              regionBlobs: [blobs[2], blobs[3]],
+              regionBlobs: [blobs[2], blobs[3], blobs[4]],
               imageHash: hash,
               warnings: []
             };
@@ -224,6 +243,7 @@
     compressImage: compressImage,
     cropLikelyContent: cropLikelyContent,
     cropRegion: cropRegion,
+    cloneCanvas: cloneCanvas,
     sharpen: sharpen,
     hashBlob: hashBlob
   };

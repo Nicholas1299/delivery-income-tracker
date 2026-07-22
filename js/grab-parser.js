@@ -35,10 +35,14 @@
   function normalizeOcrText(text) {
     var raw = String(text || "").normalize("NFKC");
     raw = raw.replace(/S\s*5(?=\s*\d)/gi, "S$");
+    raw = raw.replace(/S\s*S(?=\s*\d)/gi, "S$");
     raw = raw.replace(/S[\uff04$]\s*/g, "S$ ");
-    raw = raw.replace(/(\d)[,，](\d{2})(?!\d)/g, "$1.$2");
-    raw = raw.replace(/[，]/g, ",").replace(/[。]/g, ".");
+    raw = raw.replace(/(\d)[,\uFF0C](\d{2})(?!\d)/g, "$1.$2");
+    raw = raw.replace(/\uFF0C/g, ",").replace(/\u3002/g, ".");
     raw = raw.replace(/[ \t]+/g, " ");
+    for (var i = 0; i < 3; i += 1) {
+      raw = raw.replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, "$1$2");
+    }
     return raw.split(/\r?\n/).map(normalizeNumericErrors).join("\n").trim();
   }
 
@@ -81,7 +85,7 @@
       var named = (m[3] || inferYear(raw)) + "-" + pad(CN_MONTHS[m[1]]) + "-" + pad(m[2]);
       if (isValidIsoDate(named)) return named;
     }
-    m = /\b(\d{1,2})\s*\u65e5\b/.exec(raw);
+    m = /(\d{1,2})\s*\u65e5/.exec(raw);
     if (m) {
       var inferred = inferMonthYear(raw);
       if (inferred) {
@@ -132,11 +136,11 @@
 
   function parseCompletedJobs(text) {
     var raw = normalizeOcrText(text);
-    var m = /(?:\u5b8c\u6210|completed|jobs completed)[ \t]*(\d+)[ \t]*(?:\u4efd\u5de5\u4f5c|\u5de5\u4f5c|\u5355|jobs?|orders?|trips?)/i.exec(raw);
+    var m = /(?:THY\s*)?(?:\u5b8c\u6210|completed|jobs completed)?[ \t]*(\d+)[ \t]*(?:\u4efd\u5de5\u4f5c|\u5de5\u4f5c|\u4e2a\u8ba2\u5355|\u5355|jobs?|orders?|trips?)/i.exec(raw);
     if (m) return Number(m[1]);
     m = /(?:\u5b8c\u6210\u5de5\u4f5c|completed jobs|jobs completed)[ \t]*(\d+)/i.exec(raw);
     if (m) return Number(m[1]);
-    m = /(\d+)[ \t]*(?:\u4efd\u5de5\u4f5c|\u5de5\u4f5c|\u5355|completed jobs|jobs completed|orders?|trips?)/i.exec(raw);
+    m = /(\d+)[ \t]*(?:\u4efd\u5de5\u4f5c|\u5de5\u4f5c|\u4e2a\u8ba2\u5355|\u5355|completed jobs|jobs completed|orders?|trips?)/i.exec(raw);
     return m ? Number(m[1]) : 0;
   }
 
@@ -161,7 +165,7 @@
     var warnings = [];
     if (!amount) warnings.push("Income amount was not detected. Please review the OCR text or enter it manually.");
     return {
-      type: "daily-summary",
+      type: "grab-history-summary",
       date: date,
       platform: "grab",
       totalIncome: amount,
@@ -175,6 +179,50 @@
       confidenceScore: Math.round(matchedLabels.length / 3 * 100),
       warnings: warnings
     };
+  }
+
+  function extractAmountCandidates(text) {
+    var allLines = lines(text);
+    var candidates = [];
+    allLines.forEach(function (line, index) {
+      var amount = parseGrabAmount(line);
+      if (amount !== null) {
+        candidates.push({ amount: amount, line: line, lineIndex: index });
+      }
+    });
+    return candidates;
+  }
+
+  function parseHistoryOrderRows(text) {
+    var allLines = lines(text);
+    var rows = [];
+    for (var i = 0; i < allLines.length; i += 1) {
+      var line = allLines[i];
+      var time = parseGrabTime(line);
+      var rowText = [line, allLines[i + 1] || "", allLines[i + 2] || ""].join(" ");
+      var amount = parseGrabAmount(rowText);
+      if (!time && !amount && /(?:\u4e2a\u8ba2\u5355|\u56e2\u5355|orders?|jobs?)/i.test(rowText)) amount = parseGrabAmount(rowText);
+      if (time || amount !== null) {
+        var merchantLine = time ? (allLines[i + 1] || "") : line;
+        if (/^\d{1,2}[:.]\d{2}/.test(merchantLine)) merchantLine = allLines[i + 1] || "";
+        merchantLine = normalizeMerchant(merchantLine.replace(/S?\$?\s*\d+(?:\.\d{1,2})?.*$/, ""));
+        rows.push({
+          time: time,
+          merchant: merchantLine.replace(/^\W+/, "").trim(),
+          amount: amount === null ? 0 : amount,
+          orderCount: parseCompletedJobs(rowText),
+          status: /\u5df2\u53d6\u6d88|cancelled|canceled/i.test(rowText) ? "cancelled" : "completed",
+          rawText: rowText
+        });
+      }
+    }
+    return rows;
+  }
+
+  function normalizeMerchant(value) {
+    var merchant = String(value || "").trim();
+    merchant = merchant.replace(/^enderbest/i, "Tenderbest");
+    return merchant;
   }
 
   function inferYear(text) {
@@ -197,6 +245,9 @@
     parseDistanceKm: parseDistanceKm,
     parseCompletedJobs: parseCompletedJobs,
     parseDailySummary: parseDailySummary,
+    extractAmountCandidates: extractAmountCandidates,
+    parseHistoryOrderRows: parseHistoryOrderRows,
+    normalizeMerchant: normalizeMerchant,
     normalizeOcrText: normalizeOcrText,
     lines: lines,
     firstAmountAfter: firstAmountAfter

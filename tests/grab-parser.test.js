@@ -59,7 +59,7 @@ assert.strictEqual(cancelled.amount, 0, "cancelled order exclusion");
 const summary = grab.parseDailySummary([cnNetIncome, "S$ 86.30", cnCompletedWork + " 18", "20 Jul 2026", "17:03 - 22:03"].join("\n"));
 assert.strictEqual(summary.totalIncome, 86.30, "Chinese summary income");
 assert.strictEqual(summary.completedJobs, 18, "summary completed jobs");
-assert.strictEqual(classifier.classifyText([cnNetIncome, "S$ 86.30", cnCompletedWork + " 18"].join("\n")), "daily-summary", "daily summary classification");
+assert.strictEqual(classifier.classifyText([cnNetIncome, "S$ 86.30", cnCompletedWork + " 18"].join("\n")), "grab-history-summary", "daily summary classification");
 
 const fixture = [
   cnNetIncome,
@@ -68,12 +68,22 @@ const fixture = [
   "2026\u5e747\u670820\u65e5"
 ].join("\n");
 const fixtureSummary = grab.parseDailySummary(fixture);
-assert.strictEqual(classifier.classifyText(fixture), "daily-summary", "fixture type is daily-summary");
+assert.strictEqual(classifier.classifyText(fixture), "grab-history-summary", "fixture type is grab-history-summary");
 assert.strictEqual(fixtureSummary.date, "2026-07-20", "fixture date");
 assert.strictEqual(fixtureSummary.totalIncome, 86.30, "fixture total income");
 assert.strictEqual(fixtureSummary.totalOrders, 18, "fixture total orders");
 assert.ok(fixtureSummary.normalizedOcrText.includes("S$ 86.30"), "normalized OCR text visible");
 assert.ok(fixtureSummary.matchedLabels.length >= 3, "matched labels captured");
 assert.ok(fixtureSummary.confidenceScore >= 90, "confidence score captured");
+
+const distorted = [
+  "THY 18 \u4efd \u5de5 \u4f5c",
+  "enderbest Makcik Tuckshop - Punggol Park 10.4(",
+  "\u4e2a\u8ba2\u5355\uff0c\u56e2\u5355"
+].join("\n");
+assert.strictEqual(grab.parseCompletedJobs(distorted), 18, "distorted completed jobs parsing");
+const distortedRows = grab.parseHistoryOrderRows(distorted);
+assert.ok(distortedRows.some((row) => row.merchant.includes("Tenderbest Makcik Tuckshop")), "distorted merchant parsing");
+assert.ok(distortedRows.some((row) => row.amount === 10.40), "distorted amount candidate parsing");
 
 console.log("grab-parser.test.js passed");

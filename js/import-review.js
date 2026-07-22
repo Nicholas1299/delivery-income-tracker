@@ -46,16 +46,26 @@
     currentReview = review;
     $("grab-review-panel").hidden = false;
     $("grab-session-date").value = review.summary.date || "";
-    $("grab-session-income").value = Number(review.summary.totalIncome || 0).toFixed(2);
-    $("grab-session-orders").value = review.summary.totalOrders || review.orders.length;
+    $("grab-session-income").value = review.summary.totalIncome === "" ? "" : Number(review.summary.totalIncome || 0).toFixed(2);
+    $("grab-session-orders").value = review.summary.totalOrders === "" ? "" : review.summary.totalOrders || review.orders.length;
     $("grab-session-start").value = review.summary.startTime || "";
     $("grab-session-end").value = review.summary.endTime || "";
     $("grab-session-duration").value = review.summary.durationHours || "";
     $("grab-debug-type").value = review.summary.detectedType || "unknown";
     $("grab-debug-confidence").value = String(review.summary.confidenceScore || 0) + "%";
+    $("grab-debug-languages").value = (review.images || []).map(function (item) { return item.loadedLanguages || ""; }).filter(Boolean).join(", ") || "Not loaded";
     $("grab-debug-labels").value = (review.summary.matchedLabels || []).join(", ");
+    $("grab-debug-candidates").value = JSON.stringify(review.summary.extractedCandidates || {}, null, 2);
     $("grab-debug-raw").value = (review.images || []).map(function (item) { return item.rawOcrText || ""; }).join("\n\n--- image ---\n\n");
-    $("grab-debug-normalized").value = (review.images || []).map(function (item) { return item.normalizedOcrText || ""; }).join("\n\n--- image ---\n\n");
+    $("grab-debug-normalized").value = (review.images || []).map(function (item) {
+      var crops = (item.cropTexts || []).map(function (crop) {
+        var boxes = (crop.boxes || []).map(function (box) {
+          return box.text + " " + JSON.stringify(box.bbox || {});
+        }).join("\n");
+        return "[" + crop.region + " PSM " + crop.psm + " confidence " + Math.round(crop.confidence || 0) + "]\n" + crop.normalizedText + (boxes ? "\n\nboxes:\n" + boxes : "");
+      }).join("\n\n");
+      return (item.normalizedOcrText || "") + (crops ? "\n\n--- crops ---\n\n" + crops : "");
+    }).join("\n\n--- image ---\n\n");
     renderOrders(review.orders);
     setWarnings(review.warnings);
     updateMetrics();

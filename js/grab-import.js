@@ -17,15 +17,18 @@
     emit(callbacks, "Processing image " + (index + 1) + " of " + total, index / total);
     return root.DITImageProcessing.preprocessImage(file).then(function (image) {
       return ensureTesseract().then(function (Tesseract) {
-        return recognizeImageSet(Tesseract, image, index, total, callbacks).then(function (text) {
+        return recognizeImageSet(Tesseract, image, index, total, callbacks).then(function (ocrResult) {
+          var text = ocrResult.text;
           var normalized = root.DITGrabParser.normalizeOcrText(text);
           return {
             fileName: file.name || "image-" + (index + 1),
             rawOcrText: text,
             normalizedOcrText: normalized,
+            cropTexts: ocrResult.cropTexts,
+            loadedLanguages: ocrResult.loadedLanguages,
             imageHash: image.imageHash,
             image: image,
-            classification: root.DITImageClassifier.classifyText(normalized)
+            classification: classifyWithLayoutFallback(normalized, image)
           };
         });
       });
@@ -33,24 +36,72 @@
   }
 
   function recognizeImageSet(Tesseract, image, index, total, callbacks) {
-    var sources = [image.processedDataUrl].concat(image.regionDataUrls || []);
+    var sources = image.ocrSources || [{ name: "full", dataUrl: image.processedDataUrl, psm: ["3"] }];
     var output = [];
+    var cropTexts = [];
     var chain = Promise.resolve();
-    sources.forEach(function (dataUrl, regionIndex) {
-      chain = chain.then(function () {
-        return Tesseract.recognize(dataUrl, "chi_sim+eng", {
-          logger: function (message) {
-            var regionShare = 1 / Math.max(1, sources.length);
-            var imageProgress = (regionIndex * regionShare) + Math.max(0, Math.min(1, Number(message.progress || 0))) * regionShare;
-            var progress = (index + imageProgress) / total;
-            emit(callbacks, regionIndex === 0 ? "Reading text " + (index + 1) + " of " + total : "Reading fallback region " + regionIndex, progress);
-          }
-        }).then(function (result) {
-          output.push((result.data && result.data.text) || "");
+    sources.forEach(function (source, regionIndex) {
+      (source.psm || ["3"]).forEach(function (psm) {
+        chain = chain.then(function () {
+          return Tesseract.recognize(source.dataUrl, "chi_sim+eng", {
+            tessedit_pageseg_mode: psm,
+            logger: function (message) {
+              var sourceCount = sources.reduce(function (sum, item) { return sum + (item.psm || ["3"]).length; }, 0);
+              var ordinal = cropTexts.length;
+              var imageProgress = (ordinal + Math.max(0, Math.min(1, Number(message.progress || 0)))) / Math.max(1, sourceCount);
+              var progress = (index + imageProgress) / total;
+              emit(callbacks, "Reading " + source.name + " PSM " + psm, progress);
+            }
+          }).then(function (result) {
+            var text = (result.data && result.data.text) || "";
+            cropTexts.push({
+              region: source.name,
+              psm: psm,
+              text: text,
+              normalizedText: root.DITGrabParser.normalizeOcrText(text),
+              confidence: result.data && typeof result.data.confidence === "number" ? result.data.confidence : 0
+              ,
+              boxes: (result.data && result.data.words || []).slice(0, 40).map(function (word) {
+                return { text: word.text, bbox: word.bbox };
+              })
+            });
+            output.push(text);
+          }).catch(function (error) {
+            if (/chi_sim|traineddata|language/i.test(error.message || "")) {
+              throw new Error("Chinese OCR language data failed to load. Connect to the internet and retry.");
+            }
+            throw error;
+          });
         });
       });
     });
-    return chain.then(function () { return output.join("\n"); });
+    return chain.then(function () {
+      return {
+        text: mergeUniqueLines(output.join("\n")),
+        cropTexts: cropTexts,
+        loadedLanguages: "chi_sim+eng"
+      };
+    });
+  }
+
+  function mergeUniqueLines(text) {
+    var seen = {};
+    return String(text || "").split(/\r?\n/).map(function (line) {
+      return line.trim();
+    }).filter(function (line) {
+      var key = root.DITGrabParser.normalizeOcrText(line).toLowerCase();
+      if (!key || seen[key]) return false;
+      seen[key] = true;
+      return true;
+    }).join("\n");
+  }
+
+  function classifyWithLayoutFallback(text, image) {
+    var type = root.DITImageClassifier.classifyText(text);
+    if (type !== "unknown") return type;
+    var tallPhoneLayout = image && image.height > image.width * 1.35;
+    var hasGrabHistoryText = /grabpay|punggol|compassvale|tuckshop|\u5df2\u53d6\u6d88|\u4e2a\u8ba2\u5355|\u56e2\u5355/i.test(text);
+    return tallPhoneLayout && hasGrabHistoryText ? "grab-history-summary" : type;
   }
 
   function importFiles(files, callbacks) {

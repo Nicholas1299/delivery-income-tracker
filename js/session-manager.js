@@ -18,7 +18,7 @@
     var warnings = [];
     items.forEach(function (item) {
       var type = item.classification;
-      if (type === "daily-summary") summaries.push(root.DITGrabParser.parseDailySummary(item.normalizedOcrText || item.rawOcrText));
+      if (type === "daily-summary" || type === "grab-history-summary") summaries.push(root.DITGrabParser.parseDailySummary(item.normalizedOcrText || item.rawOcrText));
       else if (type === "order-detail") orders.push(Object.assign(root.DITOrderParser.parseOrderDetail(item.rawOcrText), { imageHash: item.imageHash || "" }));
       else if (type === "order-history") {
         root.DITOrderParser.parseOrderHistory(item.rawOcrText).orders.forEach(function (order) {
@@ -35,8 +35,8 @@
     if (!summary) warnings.push("Daily summary screenshot missing.");
     var date = summary && summary.date ? summary.date : firstDetectedDate(orders);
     if (!date) {
-      date = root.DITCalculations && root.DITCalculations.todayLocalDate ? root.DITCalculations.todayLocalDate() : new Date().toISOString().slice(0, 10);
-      warnings.push("Missing date. Today's date was filled for review.");
+      date = "";
+      warnings.push("Missing date. Please review the OCR text or enter the date manually.");
     }
     orders.forEach(function (order) {
       if (!order.date) order.date = date;
@@ -58,7 +58,7 @@
     var orderTotal = round(unique.filter(function (order) { return order.status !== "cancelled"; }).reduce(function (sum, order) {
       return sum + Number(order.amount || 0);
     }, 0));
-    var summaryIncome = summary ? Number(summary.totalIncome || 0) : orderTotal;
+    var summaryIncome = summary && summary.totalIncome ? Number(summary.totalIncome) : orderTotal;
     if (summary && !summary.totalIncome) warnings.push("Income amount was not detected. Please review the OCR text or enter it manually.");
     if (summary && Math.abs(orderTotal - summaryIncome) > 0.05) warnings.push("Sum of detected order amounts does not match daily total.");
     var distance = round(unique.reduce(function (sum, order) { return sum + Number(order.distanceKm || 0); }, 0));
@@ -68,9 +68,9 @@
       summary: {
         date: date,
         platform: "grab",
-        totalIncome: round(summaryIncome),
-        totalOrders: summary ? Number(summary.totalOrders || unique.length) : unique.length,
-        completedJobs: summary ? Number(summary.completedJobs || unique.length) : unique.length,
+        totalIncome: summary && summary.totalIncome ? round(summaryIncome) : "",
+        totalOrders: summary && summary.totalOrders ? Number(summary.totalOrders) : "",
+        completedJobs: summary && summary.completedJobs ? Number(summary.completedJobs) : "",
         startTime: summary ? summary.startTime || "" : "",
         endTime: summary ? summary.endTime || "" : "",
         durationHours: durationHours,
@@ -78,7 +78,14 @@
         normalizedOcrText: summary ? summary.normalizedOcrText || "" : "",
         matchedLabels: summary ? summary.matchedLabels || [] : [],
         confidenceScore: summary ? summary.confidenceScore || 0 : 0,
-        detectedType: summary ? "daily-summary" : "unknown"
+        detectedType: summary ? "grab-history-summary" : "unknown",
+        extractedCandidates: summary ? {
+          amounts: root.DITGrabParser.extractAmountCandidates(summary.normalizedOcrText || summary.rawOcrText),
+          orderRows: root.DITGrabParser.parseHistoryOrderRows(summary.normalizedOcrText || summary.rawOcrText),
+          selectedIncome: summary.totalIncome || "",
+          selectedDate: summary.date || "",
+          selectedOrders: summary.totalOrders || ""
+        } : { amounts: [], orderRows: [], selectedIncome: "", selectedDate: "", selectedOrders: "" }
       },
       orders: unique,
       unknown: unknown,
