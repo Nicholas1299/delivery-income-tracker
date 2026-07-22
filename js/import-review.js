@@ -51,6 +51,11 @@
     $("grab-session-start").value = review.summary.startTime || "";
     $("grab-session-end").value = review.summary.endTime || "";
     $("grab-session-duration").value = review.summary.durationHours || "";
+    $("grab-debug-type").value = review.summary.detectedType || "unknown";
+    $("grab-debug-confidence").value = String(review.summary.confidenceScore || 0) + "%";
+    $("grab-debug-labels").value = (review.summary.matchedLabels || []).join(", ");
+    $("grab-debug-raw").value = (review.images || []).map(function (item) { return item.rawOcrText || ""; }).join("\n\n--- image ---\n\n");
+    $("grab-debug-normalized").value = (review.images || []).map(function (item) { return item.normalizedOcrText || ""; }).join("\n\n--- image ---\n\n");
     renderOrders(review.orders);
     setWarnings(review.warnings);
     updateMetrics();

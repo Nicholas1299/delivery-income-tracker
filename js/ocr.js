@@ -25,7 +25,7 @@
     return root.DITImageProcessing.preprocessImage(file).then(function (image) {
       emit(callbacks, "Loading OCR engine", 0.18);
       return ensureTesseract().then(function (Tesseract) {
-        return Tesseract.recognize(image.processedDataUrl, "eng", {
+        return Tesseract.recognize(image.processedDataUrl, "chi_sim+eng", {
           logger: function (message) {
             var percent = typeof message.progress === "number" ? 0.2 + message.progress * 0.62 : 0.25;
             emit(callbacks, normalizeStatus(message.status), percent);

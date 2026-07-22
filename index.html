@@ -95,6 +95,16 @@
 
           <div id="grab-review-panel" class="panel workday-review" hidden>
             <div id="grab-review-warnings" class="message warning-message" hidden></div>
+            <details class="ocr-debug" open>
+              <summary>OCR debug details</summary>
+              <div class="form-grid">
+                <label>Detected type<input id="grab-debug-type" type="text" readonly></label>
+                <label>Confidence score<input id="grab-debug-confidence" type="text" readonly></label>
+                <label class="full">Matched labels<input id="grab-debug-labels" type="text" readonly></label>
+                <label class="full">Raw OCR text<textarea id="grab-debug-raw" rows="6" readonly></textarea></label>
+                <label class="full">Normalized OCR text<textarea id="grab-debug-normalized" rows="6" readonly></textarea></label>
+              </div>
+            </details>
             <form id="grab-review-form" novalidate>
               <div class="form-grid">
                 <label>Date<input id="grab-session-date" type="date" required></label>

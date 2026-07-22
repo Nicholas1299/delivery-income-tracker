@@ -2,7 +2,7 @@
   "use strict";
 
   var MAX_BYTES = 10 * 1024 * 1024;
-  var MAX_DIMENSION = 1600;
+  var MAX_DIMENSION = 2500;
   var ALLOWED_TYPES = {
     "image/jpeg": true,
     "image/jpg": true,
@@ -58,9 +58,13 @@
   }
 
   function drawResized(img) {
-    var scale = Math.min(1, MAX_DIMENSION / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-    var width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
-    var height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+    var sourceWidth = img.naturalWidth || img.width;
+    var sourceHeight = img.naturalHeight || img.height;
+    var largest = Math.max(sourceWidth, sourceHeight);
+    var scale = largest > MAX_DIMENSION ? MAX_DIMENSION / largest : 1;
+    if (largest < 1200) scale = Math.min(2, 1200 / largest);
+    var width = Math.max(1, Math.round(sourceWidth * scale));
+    var height = Math.max(1, Math.round(sourceHeight * scale));
     var canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -75,12 +79,42 @@
     var data = image.data;
     for (var i = 0; i < data.length; i += 4) {
       var gray = Math.round(data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
-      var contrasted = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
+      var contrasted = Math.max(0, Math.min(255, (gray - 128) * 1.55 + 128));
       data[i] = contrasted;
       data[i + 1] = contrasted;
       data[i + 2] = contrasted;
     }
     ctx.putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  function sharpen(canvas) {
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    var src = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    var out = ctx.createImageData(src.width, src.height);
+    var weights = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+    for (var y = 1; y < src.height - 1; y += 1) {
+      for (var x = 1; x < src.width - 1; x += 1) {
+        var r = 0;
+        var g = 0;
+        var b = 0;
+        for (var ky = -1; ky <= 1; ky += 1) {
+          for (var kx = -1; kx <= 1; kx += 1) {
+            var srcIndex = ((y + ky) * src.width + (x + kx)) * 4;
+            var weight = weights[(ky + 1) * 3 + (kx + 1)];
+            r += src.data[srcIndex] * weight;
+            g += src.data[srcIndex + 1] * weight;
+            b += src.data[srcIndex + 2] * weight;
+          }
+        }
+        var outIndex = (y * src.width + x) * 4;
+        out.data[outIndex] = Math.max(0, Math.min(255, r));
+        out.data[outIndex + 1] = Math.max(0, Math.min(255, g));
+        out.data[outIndex + 2] = Math.max(0, Math.min(255, b));
+        out.data[outIndex + 3] = 255;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
     return canvas;
   }
 
@@ -137,17 +171,26 @@
     return fileToDataUrl(file).then(function (originalDataUrl) {
       return loadDrawable(file, originalDataUrl).then(function (img) {
         var originalCanvas = drawResized(img);
-        var processedCanvas = improveForOcr(cropLikelyContent(drawResized(img)));
+        var processedCanvas = sharpen(improveForOcr(drawResized(img)));
+        var upperMiddleCanvas = sharpen(improveForOcr(cropRegion(drawResized(img), 0.06, 0.16, 0.88, 0.42)));
+        var jobsCanvas = sharpen(improveForOcr(cropRegion(drawResized(img), 0.05, 0.42, 0.9, 0.38)));
         return Promise.all([
-          canvasToBlob(originalCanvas, "image/jpeg", 0.78),
-          canvasToBlob(processedCanvas, "image/jpeg", 0.88)
+          canvasToBlob(originalCanvas, "image/jpeg", 0.92),
+          canvasToBlob(processedCanvas, "image/png", 1),
+          canvasToBlob(upperMiddleCanvas, "image/png", 1),
+          canvasToBlob(jobsCanvas, "image/png", 1)
         ]).then(function (blobs) {
           return hashBlob(blobs[0]).then(function (hash) {
             return {
               originalDataUrl: originalDataUrl,
-              processedDataUrl: processedCanvas.toDataURL("image/jpeg", 0.9),
+              processedDataUrl: processedCanvas.toDataURL("image/png"),
+              regionDataUrls: [
+                upperMiddleCanvas.toDataURL("image/png"),
+                jobsCanvas.toDataURL("image/png")
+              ],
               originalBlob: blobs[0],
               processedBlob: blobs[1],
+              regionBlobs: [blobs[2], blobs[3]],
               imageHash: hash,
               warnings: []
             };
@@ -155,6 +198,18 @@
         });
       });
     });
+  }
+
+  function cropRegion(canvas, xRatio, yRatio, widthRatio, heightRatio) {
+    var x = Math.round(canvas.width * xRatio);
+    var y = Math.round(canvas.height * yRatio);
+    var width = Math.max(1, Math.round(canvas.width * widthRatio));
+    var height = Math.max(1, Math.round(canvas.height * heightRatio));
+    var cropped = document.createElement("canvas");
+    cropped.width = Math.min(width, canvas.width - x);
+    cropped.height = Math.min(height, canvas.height - y);
+    cropped.getContext("2d").drawImage(canvas, x, y, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height);
+    return cropped;
   }
 
   function compressImage(file) {
@@ -168,6 +223,8 @@
     preprocessImage: preprocessImage,
     compressImage: compressImage,
     cropLikelyContent: cropLikelyContent,
+    cropRegion: cropRegion,
+    sharpen: sharpen,
     hashBlob: hashBlob
   };
 

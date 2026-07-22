@@ -1,18 +1,19 @@
 (function (root) {
   "use strict";
 
+  function normalized(text) {
+    return root.DITGrabParser && root.DITGrabParser.normalizeOcrText ? root.DITGrabParser.normalizeOcrText(text) : String(text || "");
+  }
+
   function classifyText(text) {
-    var raw = String(text || "");
+    var raw = normalized(text);
     var lower = raw.toLowerCase();
-    if (/order details|订单详情/.test(lower) || /订单详情/.test(raw)) return "order-detail";
-    if (/history|order history|订单历史|completed jobs|完成工作/.test(lower) || /完成工作/.test(raw)) {
-      if (/您的净收入|净收入|net earnings|total earnings/i.test(raw)) return "daily-summary";
-      return "order-history";
-    }
-    if (/您的净收入|净收入|net earnings|total earnings/i.test(raw) && /完成工作|completed jobs|jobs completed/i.test(raw)) {
-      return "daily-summary";
-    }
-    if (/basic earnings|基本收入|收入微调|earnings adjustment|及时奖金|incentive/i.test(raw)) return "order-detail";
+    var hasNetIncome = /net earnings|total earnings|\u60a8\u7684\u51c0\u6536\u5165|\u51c0\u6536\u5165\u603b\u989d|\u51c0\u6536\u5165/.test(lower) || /\u60a8\u7684\u51c0\u6536\u5165|\u51c0\u6536\u5165/.test(raw);
+    var hasCompletedWork = /completed jobs|jobs completed|\u5b8c\u6210|\u5de5\u4f5c|\u4efd\u5de5\u4f5c/.test(lower) || /\u5b8c\u6210|\u5de5\u4f5c|\u4efd\u5de5\u4f5c/.test(raw);
+    if (hasNetIncome && hasCompletedWork) return "daily-summary";
+    if (/order details|\u8ba2\u5355\u8be6\u60c5/.test(lower) || /\u8ba2\u5355\u8be6\u60c5/.test(raw)) return "order-detail";
+    if (/history|order history|\u8ba2\u5355\u5386\u53f2|completed jobs/.test(lower) || /\u8ba2\u5355\u5386\u53f2/.test(raw)) return "order-history";
+    if (/basic earnings|\u57fa\u672c\u6536\u5165|\u6536\u5165\u5fae\u8c03|earnings adjustment|\u53ca\u65f6\u5956\u91d1|incentive/i.test(raw)) return "order-detail";
     return "unknown";
   }
 

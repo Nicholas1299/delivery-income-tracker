@@ -17,23 +17,40 @@
     emit(callbacks, "Processing image " + (index + 1) + " of " + total, index / total);
     return root.DITImageProcessing.preprocessImage(file).then(function (image) {
       return ensureTesseract().then(function (Tesseract) {
-        return Tesseract.recognize(image.processedDataUrl, "eng+chi_sim", {
-          logger: function (message) {
-            var progress = (index + Math.max(0, Math.min(1, Number(message.progress || 0)))) / total;
-            emit(callbacks, "Reading text " + (index + 1) + " of " + total, progress);
-          }
-        }).then(function (result) {
-          var text = (result.data && result.data.text) || "";
+        return recognizeImageSet(Tesseract, image, index, total, callbacks).then(function (text) {
+          var normalized = root.DITGrabParser.normalizeOcrText(text);
           return {
             fileName: file.name || "image-" + (index + 1),
             rawOcrText: text,
+            normalizedOcrText: normalized,
             imageHash: image.imageHash,
             image: image,
-            classification: root.DITImageClassifier.classifyText(text)
+            classification: root.DITImageClassifier.classifyText(normalized)
           };
         });
       });
     });
+  }
+
+  function recognizeImageSet(Tesseract, image, index, total, callbacks) {
+    var sources = [image.processedDataUrl].concat(image.regionDataUrls || []);
+    var output = [];
+    var chain = Promise.resolve();
+    sources.forEach(function (dataUrl, regionIndex) {
+      chain = chain.then(function () {
+        return Tesseract.recognize(dataUrl, "chi_sim+eng", {
+          logger: function (message) {
+            var regionShare = 1 / Math.max(1, sources.length);
+            var imageProgress = (regionIndex * regionShare) + Math.max(0, Math.min(1, Number(message.progress || 0))) * regionShare;
+            var progress = (index + imageProgress) / total;
+            emit(callbacks, regionIndex === 0 ? "Reading text " + (index + 1) + " of " + total : "Reading fallback region " + regionIndex, progress);
+          }
+        }).then(function (result) {
+          output.push((result.data && result.data.text) || "");
+        });
+      });
+    });
+    return chain.then(function () { return output.join("\n"); });
   }
 
   function importFiles(files, callbacks) {

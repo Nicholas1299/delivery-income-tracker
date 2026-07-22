@@ -18,7 +18,7 @@
     var warnings = [];
     items.forEach(function (item) {
       var type = item.classification;
-      if (type === "daily-summary") summaries.push(root.DITGrabParser.parseDailySummary(item.rawOcrText));
+      if (type === "daily-summary") summaries.push(root.DITGrabParser.parseDailySummary(item.normalizedOcrText || item.rawOcrText));
       else if (type === "order-detail") orders.push(Object.assign(root.DITOrderParser.parseOrderDetail(item.rawOcrText), { imageHash: item.imageHash || "" }));
       else if (type === "order-history") {
         root.DITOrderParser.parseOrderHistory(item.rawOcrText).orders.forEach(function (order) {
@@ -29,6 +29,9 @@
       }
     });
     var summary = summaries[0] || null;
+    summaries.forEach(function (item) {
+      (item.warnings || []).forEach(function (warning) { warnings.push(warning); });
+    });
     if (!summary) warnings.push("Daily summary screenshot missing.");
     var date = summary && summary.date ? summary.date : firstDetectedDate(orders);
     if (!date) {
@@ -56,6 +59,7 @@
       return sum + Number(order.amount || 0);
     }, 0));
     var summaryIncome = summary ? Number(summary.totalIncome || 0) : orderTotal;
+    if (summary && !summary.totalIncome) warnings.push("Income amount was not detected. Please review the OCR text or enter it manually.");
     if (summary && Math.abs(orderTotal - summaryIncome) > 0.05) warnings.push("Sum of detected order amounts does not match daily total.");
     var distance = round(unique.reduce(function (sum, order) { return sum + Number(order.distanceKm || 0); }, 0));
     var durationHours = summary && summary.startTime && summary.endTime && root.DITCalculations ? root.DITCalculations.calculateDurationHours(summary.startTime, summary.endTime) : 0;
@@ -69,7 +73,12 @@
         completedJobs: summary ? Number(summary.completedJobs || unique.length) : unique.length,
         startTime: summary ? summary.startTime || "" : "",
         endTime: summary ? summary.endTime || "" : "",
-        durationHours: durationHours
+        durationHours: durationHours,
+        rawOcrText: summary ? summary.rawOcrText || "" : "",
+        normalizedOcrText: summary ? summary.normalizedOcrText || "" : "",
+        matchedLabels: summary ? summary.matchedLabels || [] : [],
+        confidenceScore: summary ? summary.confidenceScore || 0 : 0,
+        detectedType: summary ? "daily-summary" : "unknown"
       },
       orders: unique,
       unknown: unknown,
